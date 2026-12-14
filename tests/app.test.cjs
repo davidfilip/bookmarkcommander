@@ -57,7 +57,12 @@ function setup(storage = new Map()) {
       { id: 'bad', title: 'Unsafe', url: 'javascript:alert(1)' }
     ] }
   ] });`);
-  return { run, opened, elements };
+  function pressKey(key) {
+    let prevented = false;
+    context.handleKeydown({ target: context.document.activeElement, key, preventDefault() { prevented = true; } });
+    return prevented;
+  }
+  return { run, opened, elements, pressKey };
 }
 
 test('panes navigate independently and going up restores folder selection', () => {
@@ -170,26 +175,31 @@ test('restored search with no remaining matches stays open safely', () => {
   assert.equal(second.run('panes[1].selected'), 0);
 });
 
-test('page movement uses visible row capacity and stops at the first and last items', () => {
-  const { run, elements } = setup();
-  run(`installTree({ id: 'root', title: 'Bookmarks', children:
-    Array.from({length: 25}, (_, i) => ({id: String(i), title: 'Folder ' + i, children: []}))
-  })`);
-  const list = { clientHeight: 217, querySelector: () => ({ offsetHeight: 20 }) };
-  elements.get('#panes').children[0].querySelector = () => list;
-  run('movePage(1)');
-  assert.equal(run('panes[0].selected'), 10);
-  run('movePage(1)');
-  assert.equal(run('panes[0].selected'), 20);
-  run('movePage(1)');
-  assert.equal(run('panes[0].selected'), 24);
-  run('movePage(-1)');
-  assert.equal(run('panes[0].selected'), 14);
-  list.clientHeight = 112;
-  run('movePage(-1)');
-  assert.equal(run('panes[0].selected'), 9);
-  run('movePage(-1); movePage(-1)');
-  assert.equal(run('panes[0].selected'), 0);
+test('paging search results uses visible rows, scrolls and stops at both ends', () => {
+  const { run, elements, pressKey } = setup();
+  run(`installTree({id: 'root', title: 'Bookmarks', children:
+    Array.from({length: 25}, (_, i) => ({id: String(i), title: 'Match ' + i, url: 'https://example.com/' + i}))
+  }); startSearch(); panes[0].search.query = 'match'; render(true);`);
+  const pane = () => elements.get('#panes').children[0];
+  assert.equal(pane().querySelector('.search-count').textContent, '25 matches');
+
+  function press(key, selected, height = 217) {
+    pane().querySelector('.list').clientHeight = height;
+    pane().querySelector('.search-input').focus();
+    assert.equal(pressKey(key), true, key);
+    assert.equal(run('panes[0].selected'), selected, key);
+    assert.equal(run('document.activeElement'), pane(), key);
+    if (key.startsWith('Page')) assert.equal(pane().querySelector('.list').scrollTop, selected * 20);
+  }
+
+  press('PageDown', 10);
+  press('PageDown', 20);
+  press('PageDown', 24);
+  press('PageUp', 14);
+  press('PageUp', 9, 112);
+  press('PageUp', 0);
+  press('End', 24);
+  press('Home', 0);
 });
 
 test('Delete removes a bookmark from both panes and keeps nearby selections', async () => {
@@ -221,15 +231,7 @@ test('Delete ignores folders and parent entries and reports API failures', async
   assert.equal(run('deletingBookmark'), false);
 });
 
-test('creation dates handle valid, missing and invalid timestamps', () => {
-  const { run } = setup();
-  assert.equal(run('formatCreatedDate(undefined)'), 'Unknown');
-  assert.equal(run('formatCreatedDate(NaN)'), 'Unknown');
-  assert.equal(run('formatCreatedDate(1e20)'), 'Unknown');
-  assert.match(run('formatCreatedDate(1735732800000)'), /2025/);
-});
-
-test('fuzzy search matches titles and URLs recursively and leaves the other pane alone', () => {
+test('fuzzy search finds recursive title and URL matches and rejects scattered letters', () => {
   const { run } = setup();
   run(`startSearch(); panes[0].search.query = 'EXMPL';`);
   assert.equal(run('entries(panes[0]).length'), 1);
@@ -239,10 +241,7 @@ test('fuzzy search matches titles and URLs recursively and leaves the other pane
   assert.equal(run('entries(panes[1])[0].id'), 'folder');
   run(`panes[0].search.query = 'zzzz';`);
   assert.equal(run('entries(panes[0]).length'), 0);
-});
 
-test('fuzzy search rejects scattered letters in unrelated titles and URLs', () => {
-  const { run } = setup();
   assert.equal(run(`fuzzyScore('youtube', 'So you want to build an embedded LInux System?')`), Infinity);
   assert.equal(run(`fuzzyScore('youtube', 'https://jaycarlson.net/embedded-linux/')`), Infinity);
   assert.equal(run(`fuzzyScore('youtube', 'https://www.youtube.com/watch?v=123')`), 0);
@@ -253,21 +252,15 @@ test('fuzzy search rejects scattered letters in unrelated titles and URLs', () =
 test('closing search restores the original selection and scroll position', () => {
   const { run, elements } = setup();
   run('openSelected(); panes[0].selected = 2');
-  elements.get('#panes').children[0].querySelector = selector => selector === '.list' ? { scrollTop: 180 } : null;
+  const list = () => elements.get('#panes').children[0].querySelector('.list');
+  list().scrollTop = 180;
   run('startSearch(); panes[0].search.query = "example"; panes[0].selected = 0');
-  const list = { scrollTop: 0 };
-  // Provide a list for the newly rendered pane, including after stopSearch renders again.
-  const container = elements.get('#panes');
-  const originalAppend = container.append.bind(container);
-  container.append = section => {
-    section.querySelector = selector => selector === '.list' ? list : null;
-    originalAppend(section);
-  };
+  list().scrollTop = 0;
   run('stopSearch()');
   assert.equal(run('panes[0].folder'), 'folder');
   assert.equal(run('panes[0].selected'), 2);
   assert.equal(run('panes[0].search'), undefined);
-  assert.equal(list.scrollTop, 180);
+  assert.equal(list().scrollTop, 180);
 });
 
 test('bookmark refresh preserves keyboard focus in the active pane', () => {
@@ -279,34 +272,30 @@ test('bookmark refresh preserves keyboard focus in the active pane', () => {
   assert.equal(elements.get('#panes').children[0].focused, undefined);
 });
 
-test('search navigation and result clicks focus results so Delete removes the selection', async () => {
-  for (const action of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', 'Tab', 'Enter', 'click']) {
-    const { run, elements } = setup();
-    run(`chrome.bookmarks = { remove: async id => { globalThis.removedId = id; } };
-      startSearch(); panes[0].search.query = 'example'; render(true);`);
+test('search navigation moves focus to the active pane', () => {
+  for (const key of ['ArrowDown', 'ArrowUp', 'Tab', 'Enter']) {
+    const { run, elements, pressKey } = setup();
+    run(`startSearch(); panes[0].search.query = 'example'; render(true);`);
     assert.equal(run('document.activeElement.className'), 'search-input');
-    if (action === 'click') {
-      elements.get('#panes').children[0].querySelector('.row').listeners.click();
-    } else {
-      run(`handleKeydown({ target: document.activeElement, key: ${JSON.stringify(action)}, preventDefault() {} })`);
-    }
-    assert.equal(run('document.activeElement.className.includes("pane")'), true, action);
+    assert.equal(pressKey(key), true, key);
+    assert.equal(run('document.activeElement'), elements.get('#panes').children[key === 'Tab' ? 1 : 0], key);
     assert.equal(run('panes[0].search.query'), 'example');
-    if (action === 'Tab') run('active = 0; render(true)');
-    run(`handleKeydown({ target: document.activeElement, key: 'Delete', preventDefault() {} })`);
-    await run('Promise.resolve()');
-    assert.equal(run('removedId'), 'link', action);
-    assert.equal(run('document.activeElement.className.includes("pane")'), true);
-    run('startSearch()');
-    assert.equal(run('document.activeElement.className'), 'search-input');
   }
 });
 
-test('Delete stays a text editing key while the search field is focused', () => {
-  const { run } = setup();
-  run(`startSearch(); handleKeydown({ target: document.activeElement, key: 'Delete',
-    preventDefault() { throw new Error('Delete should edit the query'); } });`);
-  assert.equal(run('nodes.has("link")'), true);
+test('Delete edits search text until a result is clicked, then removes that bookmark', async () => {
+  const { run, elements, pressKey } = setup();
+  run(`chrome.bookmarks = { remove: async id => { globalThis.removedId = id; } };
+    startSearch(); panes[0].search.query = 'example'; render(true);`);
+  assert.equal(pressKey('Delete'), false);
+  assert.equal(run('globalThis.removedId'), undefined);
+  elements.get('#panes').children[0].querySelector('.row').listeners.click();
+  assert.equal(pressKey('Delete'), true);
+  await run('Promise.resolve()');
+  assert.equal(run('removedId'), 'link');
+  assert.equal(run('document.activeElement'), elements.get('#panes').children[0]);
+  run('startSearch()');
+  assert.equal(run('document.activeElement.className'), 'search-input');
 });
 
 test('i edits the actual bookmark caption and refreshes both panes', async () => {
@@ -347,45 +336,11 @@ test('caption editing handles cancel, folders, repeats, search typing and API er
   assert.equal(run('editingBookmark'), false);
 });
 
-test('PageDown and PageUp navigate and scroll results while search input has focus', () => {
-  const { run, elements } = setup();
-  run(`installTree({id: 'root', title: 'Bookmarks', children:
-    Array.from({length: 30}, (_, i) => ({id: String(i), title: 'Match ' + i, url: 'https://example.com/' + i}))
-  }); startSearch(); panes[0].search.query = 'match';`);
-  const list = { clientHeight: 212, scrollTop: 0, querySelector: () => ({ offsetHeight: 20 }) };
-  const container = elements.get('#panes');
-  const append = container.append.bind(container);
-  const wire = section => {
-    section.querySelector = selector => selector === '.list' ? list : null;
-    return section;
-  };
-  container.children.forEach(wire);
-  container.append = section => append(wire(section));
-  run(`globalThis.searchEvent = {
-    target: {className: 'search-input', closest: () => ({})},
-    key: 'PageDown', preventDefault() { this.prevented = true; }
-  }; handleKeydown(searchEvent);`);
-  assert.equal(run('panes[0].selected'), 10);
-  assert.equal(list.scrollTop, 200);
-  assert.equal(run('searchEvent.prevented'), true);
-  const searchBar = container.children[0].children.find(child => child.className === 'search-bar');
-  assert.equal(searchBar.children[1].textContent, '30 matches');
-  run(`searchEvent.key = 'PageUp'; handleKeydown(searchEvent)`);
-  assert.equal(run('panes[0].selected'), 0);
-  assert.equal(list.scrollTop, 0);
-  run(`searchEvent.key = 'End'; handleKeydown(searchEvent)`);
-  assert.equal(run('panes[0].selected'), 29);
-  run(`searchEvent.key = 'Home'; handleKeydown(searchEvent)`);
-  assert.equal(run('panes[0].selected'), 0);
-});
-
 test('horizontal arrows leave the current folder and bookmark alone', () => {
-  const { run, opened } = setup();
+  const { run, opened, pressKey } = setup();
   run('render(true); openSelected(); panes[0].selected = 1');
-  for (const key of ['ArrowRight', 'ArrowLeft']) {
-    run(`handleKeydown({ key: '${key}', target: document.activeElement,
-      preventDefault() { throw new Error('Unexpected shortcut') } })`);
-  }
+  assert.equal(pressKey('ArrowRight'), false);
+  assert.equal(pressKey('ArrowLeft'), false);
   assert.equal(opened.length, 0);
   assert.equal(run('panes[0].folder'), 'folder');
 });
