@@ -28,6 +28,17 @@ main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax
 .search-input { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); padding: 8px 10px; font: inherit; outline: none; }
 .pane.active .search-input { border-color: var(--purple); }
 .search-input::placeholder { color: var(--muted); }
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  margin: -6px -8px -6px 0;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, transparent 44%, var(--muted) 44% 56%, transparent 56%) center / 8px 8px no-repeat,
+    linear-gradient(-45deg, transparent 44%, var(--muted) 44% 56%, transparent 56%) center / 8px 8px no-repeat;
+}
 .active .pane-head { color: var(--text); }
 .path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .list { overflow: auto; flex: 1; min-height: 0; padding: 6px; }

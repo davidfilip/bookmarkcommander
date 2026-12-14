@@ -175,7 +175,7 @@ function render(focus = false, revealSelection = focus, focusSearch = null) {
     const searchBar = element('div', 'search-bar');
     if (pane.search) {
       const input = element('input', 'search-input');
-      input.type = 'text';
+      input.type = 'search';
       input.placeholder = 'Search titles and URLs… · Esc to return';
       input.value = pane.search.query;
       input.setAttribute('aria-label', 'Fuzzy search bookmarks in this folder and subfolders');
