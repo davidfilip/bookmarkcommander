@@ -378,3 +378,14 @@ test('PageDown and PageUp navigate and scroll results while search input has foc
   run(`searchEvent.key = 'Home'; handleKeydown(searchEvent)`);
   assert.equal(run('panes[0].selected'), 0);
 });
+
+test('horizontal arrows leave the current folder and bookmark alone', () => {
+  const { run, opened } = setup();
+  run('render(true); openSelected(); panes[0].selected = 1');
+  for (const key of ['ArrowRight', 'ArrowLeft']) {
+    run(`handleKeydown({ key: '${key}', target: document.activeElement,
+      preventDefault() { throw new Error('Unexpected shortcut') } })`);
+  }
+  assert.equal(opened.length, 0);
+  assert.equal(run('panes[0].folder'), 'folder');
+});

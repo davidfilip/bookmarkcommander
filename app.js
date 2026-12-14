@@ -355,8 +355,8 @@ function handleKeydown(event) {
     case 'PageUp': movePage(-1); break;
     case 'Home': pane.selected = 0; break;
     case 'End': pane.selected = last; break;
-    case 'Backspace': case 'ArrowLeft': event.preventDefault(); goUp(); return;
-    case 'Enter': case 'ArrowRight': event.preventDefault(); panesElement.children[active].focus({ preventScroll: true }); if (!event.repeat) openSelected(); return;
+    case 'Backspace': event.preventDefault(); goUp(); return;
+    case 'Enter': event.preventDefault(); panesElement.children[active].focus({ preventScroll: true }); if (!event.repeat) openSelected(); return;
     case 'Delete': event.preventDefault(); if (!event.repeat) deleteSelected(); return;
     case 'b': event.preventDefault(); if (!event.repeat) openSelected(true); return;
     case 'i': event.preventDefault(); if (!event.repeat) editSelected(); return;

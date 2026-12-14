@@ -25,7 +25,8 @@ main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax
 .pane-head { background: var(--background); color: var(--muted); border-bottom: 1px solid var(--highlight); padding: 14px 16px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
 .search-bar { padding: 8px 8px 0; flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
 .search-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.search-input { width: 100%; min-width: 0; border: 1px solid var(--purple); border-radius: 4px; background: var(--surface); color: var(--text); padding: 8px 10px; font: inherit; outline: none; }
+.search-input { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); padding: 8px 10px; font: inherit; outline: none; }
+.pane.active .search-input { border-color: var(--purple); }
 .search-input::placeholder { color: var(--muted); }
 .active .pane-head { color: var(--text); }
 .path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }

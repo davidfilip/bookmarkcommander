@@ -31,8 +31,7 @@ Clicking selects an item without moving the list. Double-clicking opens it. Movi
 | Home / End | Select the first / last item |
 | Enter | Enter a folder or open a bookmark in a new tab |
 | b | Open the selected bookmark in a background tab without switching to it (outside the search field) |
-| → | Same as Enter when outside the search field |
-| Backspace / ← | Go to the parent folder when outside the search field |
+| Backspace | Go to the parent folder when outside the search field |
 | Delete | Remove the selected bookmark from Chrome when outside the search field |
 | i | Edit the selected bookmark's caption (outside the search field); Enter saves, Cancel leaves it unchanged |
 | / | Start searching in the active pane |
